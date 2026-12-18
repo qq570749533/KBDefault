@@ -31,11 +31,21 @@ jobs:
           make clean || true
           make package FINALPACKAGE=1
 
+      - name: 规范签名（SHA256 ad-hoc）
+        run: |
+          DYLIB=.theos/_/Library/MobileSubstrate/DynamicLibraries/KBDefault.dylib
+          # Theos 的 ldid -S 出的是 SHA1，identifier 还会带 .unsigned 后缀
+          # 换成 Apple codesign 的 ad-hoc SHA256，identifier 回归 KBDefault.dylib
+          codesign -f -s - --digest-algorithm sha256 "$DYLIB"
+          codesign -dv --verbose=2 "$DYLIB" 2>&1 | head -12
+
       - name: 用 xz -9 重新压缩
         run: |
           DEB=$(ls packages/*.deb | head -1)
-          dpkg-deb -Zxz -z9 -b .theos/_ "${DEB%.deb}-xz.deb"
+          # --root-owner-group：包内文件记成 root:root，而不是 runner:staff
+          dpkg-deb --root-owner-group -Zxz -z9 -b .theos/_ "${DEB%.deb}-xz.deb"
           rm -f "$DEB"
+          dpkg-deb -c "${DEB%.deb}-xz.deb"
           ls -la packages/
 
       - name: 取出产物

@@ -59,5 +59,10 @@ workflow 里已经用 `dpkg-deb -Zxz -z9` 重新压缩。
 
 ## 版本
 
+- `1.0.3`：签名与打包规范化——dylib 改用 Apple `codesign -f -s -` 的 ad-hoc
+  SHA256 签名（identifier 为 `KBDefault.dylib`，不再是 ldid 的
+  `KBDefault.dylib.<hash>.unsigned` + SHA1），deb 用
+  `dpkg-deb --root-owner-group` 打包，包内文件 owner 记 root:root。
+  代码与 1.0.1 完全一致。
 - `1.0.1`：代码与 dylib 和 1.0.0 完全一致，仅 control 的 Version 提到 1.0.1、
   Description 恢复原版文字（同版本号 Sileo 可能不覆盖安装，所以升号发布）。
