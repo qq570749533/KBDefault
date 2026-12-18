@@ -12,7 +12,9 @@ include $(THEOS)/makefiles/common.mk
 TWEAK_NAME = KBDefault
 
 KBDefault_FILES = KBDefault.m
-KBDefault_CFLAGS = -fobjc-arc
+# ARC + 允许 UIApplication.windows 这类 iOS 15 起标记 deprecated 的老 API
+# （运行时依然有效，Theos 默认 -Werror 会把它当错误）
+KBDefault_CFLAGS = -fobjc-arc -Wno-deprecated-declarations
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 
