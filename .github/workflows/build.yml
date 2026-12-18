@@ -19,10 +19,11 @@ jobs:
       - name: 准备 Theos
         run: |
           git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
-          if [ -z "$(ls -A "$HOME/theos/sdks" 2>/dev/null)" ]; then
-            rm -rf "$HOME/theos/sdks"
-            git clone --depth 1 https://github.com/theos/sdks.git "$HOME/theos/sdks"
-          fi
+          # 只取 16.5 这一个 SDK，避免整仓几百 MB
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git /tmp/theos-sdks
+          git -C /tmp/theos-sdks sparse-checkout set iPhoneOS16.5.sdk
+          mkdir -p "$HOME/theos/sdks"
+          cp -R /tmp/theos-sdks/iPhoneOS16.5.sdk "$HOME/theos/sdks/"
           ls "$HOME/theos/sdks"
 
       - name: 编译打包
