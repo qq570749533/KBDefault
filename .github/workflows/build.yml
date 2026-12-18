@@ -36,7 +36,7 @@ jobs:
           DYLIB=.theos/_/Library/MobileSubstrate/DynamicLibraries/KBDefault.dylib
           # Theos 的 ldid -S 出的是 SHA1，identifier 还会带 .unsigned 后缀
           # 换成 Apple codesign 的 ad-hoc SHA256，identifier 回归 KBDefault.dylib
-          codesign -f -s - --digest-algorithm sha256 "$DYLIB"
+          codesign -f -s - --digest-algorithm sha256 -i KBDefault.dylib "$DYLIB"
           codesign -dv --verbose=2 "$DYLIB" 2>&1 | head -12
 
       - name: 用 xz -9 重新压缩
