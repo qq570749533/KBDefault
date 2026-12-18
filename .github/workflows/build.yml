@@ -14,11 +14,16 @@ jobs:
         run: |
           brew install ldid dpkg xz
           echo "THEOS=$HOME/theos" >> $GITHUB_ENV
+          echo "$HOME/theos/bin" >> $GITHUB_PATH
 
       - name: 准备 Theos
         run: |
           git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
-          git clone --depth 1 https://github.com/theos/sdks.git "$HOME/theos/sdks"
+          if [ -z "$(ls -A "$HOME/theos/sdks" 2>/dev/null)" ]; then
+            rm -rf "$HOME/theos/sdks"
+            git clone --depth 1 https://github.com/theos/sdks.git "$HOME/theos/sdks"
+          fi
+          ls "$HOME/theos/sdks"
 
       - name: 编译打包
         run: |
