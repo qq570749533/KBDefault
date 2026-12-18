@@ -34,6 +34,9 @@ jobs:
       - name: 规范签名（SHA256 ad-hoc）
         run: |
           DYLIB=.theos/_/Library/MobileSubstrate/DynamicLibraries/KBDefault.dylib
+          # ld64 不认 Makefile 里的 -Wl,-x（FINALPACKAGE 路径会重新链接），这里显式剥一次本地符号，
+          # __LINKEDIT 里的符号表从 21KB 降到几 KB，签名前完成
+          strip -x "$DYLIB" || true
           # Theos 的 ldid -S 出的是 SHA1，identifier 还会带 .unsigned 后缀
           # 换成 Apple codesign 的 ad-hoc SHA256，identifier 回归 KBDefault.dylib
           codesign -f -s - --digest-algorithm sha256 -i KBDefault.dylib "$DYLIB"
