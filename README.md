@@ -59,6 +59,11 @@ workflow 里已经用 `dpkg-deb -Zxz -z9` 重新压缩。
 
 ## 版本
 
+- `1.0.5`：体积与判定优化——编译加 `-Os`、链接 `-Wl,-x` 去掉本地符号表，
+  dylib 由 86.9KB 降到约 71KB（安装占用 72KB → 约 60KB），deb 由 4.7KB 降到约 6.2KB
+  （xz -9，体积差异来自签名表，安装后占用才是实际收益）。行为上只改一处：
+  安全输入框判定从「收起键盘那一刻」前移到「弹出键盘那一刻」并记录，
+  此时输入框必为第一响应者，密码框跳过才真的可靠（原先在 willHide 现场读常读空）。
 - `1.0.3`：签名与打包规范化——dylib 改用 Apple `codesign -f -s -` 的 ad-hoc
   SHA256 签名（identifier 为 `KBDefault.dylib`，不再是 ldid 的
   `KBDefault.dylib.<hash>.unsigned` + SHA1），deb 用

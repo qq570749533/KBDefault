@@ -2,7 +2,7 @@
 #import <objc/runtime.h>
 #import <objc/message.h>
 
-// 第三方输入法优先（最终版）
+// 第三方输入法优先 1.0.5
 //
 // 设计原则：只在“键盘收起之后”动一次性偏好，键盘显示期间完全不干预。
 //   1) UIKeyboardWillHide → 把“下一次使用的输入法”预置为第三方输入法
@@ -129,10 +129,14 @@ static BOOL KDIsSecureInputActive(void) {
 
 #pragma mark - 核心：收起键盘时预置下一次使用的输入法
 
+// 键盘弹出时刻的“是否安全输入框”：那一刻输入框一定是第一响应者，判定最准；
+// 等到 willHide 时输入框往往已经 resign，现场再读会读空，密码框就会被误预置。
+static BOOL KDSecureKeyboardShowing = NO;
+
 static void KDPresetPreferredInputMode(void) {
     @autoreleasepool {
-        // 密码 / 安全输入框：保持系统键盘
-        if (KDIsSecureInputActive()) return;
+        // 密码 / 安全输入框：保持系统键盘（用弹出时记录的判定结果）
+        if (KDSecureKeyboardShowing) { KDSecureKeyboardShowing = NO; return; }
 
         id controller = KDSharedInputModeController();
         if (!controller) return;
@@ -169,6 +173,16 @@ static void KDPresetPreferredInputMode(void) {
 
 __attribute__((constructor)) static void KBDefaultInit(void) {
     @autoreleasepool {
+        // 弹出时记录安全输入状态，收起时据此跳过
+        [[NSNotificationCenter defaultCenter] addObserverForName:UIKeyboardWillShowNotification
+                                                          object:nil
+                                                           queue:[NSOperationQueue mainQueue]
+                                                      usingBlock:^(__unused NSNotification *note) {
+            @autoreleasepool {
+                KDSecureKeyboardShowing = KDIsSecureInputActive();
+            }
+        }];
+
         [[NSNotificationCenter defaultCenter] addObserverForName:UIKeyboardWillHideNotification
                                                           object:nil
                                                            queue:[NSOperationQueue mainQueue]
