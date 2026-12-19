@@ -68,14 +68,40 @@ static void PBWalk(UIView *v, int depth) {
     } @catch (__unused NSException *e) {}
 }
 
-static void PBProbe(void) {
+static NSMutableArray *PBWindows(void) {
+    NSMutableArray *wins = [NSMutableArray array];
     @try {
-        PBLog(@"===== PROBE DUMP =====");
-        NSArray *wins = [UIApplication sharedApplication].windows ?: @[];
-        PBLog(@"windows=%lu", (unsigned long)wins.count);
+        for (UIWindow *w in [UIApplication sharedApplication].windows) {
+            if (w && ![wins containsObject:w]) [wins addObject:w];
+        }
+    } @catch (__unused NSException *e) {}
+    @try {
+        id app = [UIApplication sharedApplication];
+        if ([app respondsToSelector:@selector(connectedScenes)]) {
+            NSSet *scenes = [app connectedScenes];
+            for (id scene in scenes) {
+                if ([scene respondsToSelector:@selector(windows)]) {
+                    for (UIWindow *w in [scene windows]) {
+                        if (w && ![wins containsObject:w]) [wins addObject:w];
+                    }
+                }
+            }
+        }
+    } @catch (__unused NSException *e) {}
+    return wins;
+}
+
+static void PBProbe(int round) {
+    @try {
+        PBLog(@"===== PROBE DUMP round %d =====", round);
+        NSArray *wins = PBWindows();
+        PBLog(@"round %d windows=%lu", round, (unsigned long)wins.count);
         for (UIWindow *w in wins) PBWalk(w, 0);
         PBFlush();
-    } @catch (__unused NSException *e) {}
+    } @catch (__unused NSException *e) {
+        PBLog(@"round %d EXC: %@", round, e.reason);
+        PBFlush();
+    }
 }
 
 // 探针目标是前台 App 里的系统键盘；SpringBoard 被统一注入后只记一行，不遍历其私有视图树。
@@ -106,14 +132,13 @@ __attribute__((constructor)) static void KBProbeInit(void) {
                                                            queue:[NSOperationQueue mainQueue]
                                                       usingBlock:^(__unused NSNotification *note) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.7 * NSEC_PER_SEC)),
-                           dispatch_get_main_queue(), ^{ PBProbe(); });
+                           dispatch_get_main_queue(), ^{ PBProbe(99); });
         }];
-        // 兜底：定时扫两轮，避免漏掉通知
-        __block int rounds = 0;
-        NSTimer *t = [NSTimer scheduledTimerWithTimeInterval:1.5 repeats:YES block:^(NSTimer *__unused timer) {
-            rounds++; PBProbe();
-            if (rounds >= 2) [timer invalidate];
-        }];
-        (void)t;
+        // 不依赖通知：主动排三轮延迟遍历，覆盖键盘早于注入弹出的情况
+        double delays[] = {0.8, 2.0, 3.5};
+        for (int i = 0; i < 3; i++) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delays[i] * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{ PBProbe(i + 1); });
+        }
     });
 }
