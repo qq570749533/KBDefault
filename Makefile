@@ -15,8 +15,8 @@ KBDefault_FILES = KBDefault.m
 # ARC + 允许 UIApplication.windows 这类 iOS 15 起标记 deprecated 的老 API
 # （运行时依然有效，Theos 默认 -Werror 会把它当错误）
 KBDefault_CFLAGS = -fobjc-arc -Os -Wno-deprecated-declarations
-# 去掉本地符号表：这套代码没有需要外部解析的符号，LINKEDIT 里只留签名
-KBDefault_LDFLAGS = -Wl,-x
+# 去掉本地符号表；链接 libsubstrate（tbd 桩，运行时由 mobilesubstrate 提供）
+KBDefault_LDFLAGS = -Wl,-x -lsubstrate
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 
