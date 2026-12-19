@@ -1,32 +1,6 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
-#import <dlfcn.h>
-
-// Substrate / libhooker 的挂钩函数运行时从已加载进程解析，不硬链接标准框架：
-// roothide 环境标准 /Library/Frameworks/CydiaSubstrate 路径不可见，硬链接会导致
-// dylib 缺库路径而整体加载失败（连输入法优先的通知监听也不会注册）。
-typedef void (*KDMSHookMessageExFn)(Class _class, SEL _selector, IMP _replacement, IMP *_result);
-
-static KDMSHookMessageExFn KDMSHook(void) {
-    static KDMSHookMessageExFn fn;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        fn = (KDMSHookMessageExFn)dlsym(RTLD_DEFAULT, "MSHookMessageEx");
-        if (fn) return;
-        // 全局命名空间未导出时，按候选路径载入 substrate/libhooker 兼容库再取符号
-        const char *paths[] = {
-            "@loader_path/.jbroot/usr/lib/libsubstrate.dylib",
-            "/usr/lib/libsubstrate.dylib",
-            "/Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate",
-        };
-        for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]) && !fn; i++) {
-            void *handle = dlopen(paths[i], RTLD_NOW | RTLD_GLOBAL);
-            if (handle) fn = (KDMSHookMessageExFn)dlsym(handle, "MSHookMessageEx");
-        }
-    });
-    return fn;
-}
 
 // 第三方输入法优先 1.0.5
 //
@@ -195,67 +169,10 @@ static void KDPresetPreferredInputMode(void) {
     }
 }
 
-#pragma mark - 键帽静态圆角
-
-// 参照 Hang KeyboardEffects：圆角作用在单个按键视图自身的 layer（cornerRadius /
-// cornerCurve / maskedCorners / masksToBounds），静态贴角，不做点击脉冲/波浪特效。
-// 键盘层级：UIKeyboardLayoutStar → UIKBKeyplaneView(键平面/容器) → UIKBKeyView(单键)，
-// 圆角只挂单键 UIKBKeyView，不对容器裁角。类在当前系统不存在时跳过，空跑安全。
-// 半径为静态常量：Hang 允许范围 0~24pt，取 10.0pt，便于真机微调。
-
-static const CGFloat KDKeyCornerRadius = 10.0;
-
-static void (*origKeyLayoutSubviews)(UIView *, SEL);
-static void (*origKeyDidMoveToWindow)(UIView *, SEL);
-
-// 对单个按键视图的 layer 贴静态圆角；调用方已先走系统原实现。
-static void KDApplyKeyCorner(UIView *self) {
-    @try {
-        CALayer *layer = self.layer;
-        layer.masksToBounds = YES;
-        layer.cornerRadius = KDKeyCornerRadius;
-
-        if ([layer respondsToSelector:@selector(setCornerCurve:)]) {
-            layer.cornerCurve = kCACornerCurveContinuous;
-        }
-        if ([layer respondsToSelector:@selector(setMaskedCorners:)]) {
-            layer.maskedCorners =
-                kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner |
-                kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
-        }
-    } @catch (__unused NSException *e) {
-    }
-}
-
-static void hookKeyLayoutSubviews(UIView *self, SEL _cmd) {
-    origKeyLayoutSubviews(self, _cmd);
-    KDApplyKeyCorner(self);
-}
-
-static void hookKeyDidMoveToWindow(UIView *self, SEL _cmd) {
-    origKeyDidMoveToWindow(self, _cmd);
-    KDApplyKeyCorner(self);
-}
-
-static void KDInstallKeyHooks(void) {
-    KDMSHookMessageExFn hook = KDMSHook();
-    if (!hook) return;
-    Class keyClass = objc_getClass("UIKBKeyView");
-    if (!keyClass) return;
-    hook(keyClass, sel_registerName("layoutSubviews"),
-         (IMP)hookKeyLayoutSubviews,
-         (IMP *)&origKeyLayoutSubviews);
-    hook(keyClass, sel_registerName("didMoveToWindow"),
-         (IMP)hookKeyDidMoveToWindow,
-         (IMP *)&origKeyDidMoveToWindow);
-}
-
 #pragma mark - 入口
 
 __attribute__((constructor)) static void KBDefaultInit(void) {
     @autoreleasepool {
-        KDInstallKeyHooks();
-
         // 弹出时记录安全输入状态，收起时据此跳过
         [[NSNotificationCenter defaultCenter] addObserverForName:UIKeyboardWillShowNotification
                                                           object:nil

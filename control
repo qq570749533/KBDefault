@@ -1,12 +1,12 @@
 Package: com.local.kbdefault
 Name: 第三方输入法优先
 Architecture: iphoneos-arm64e
-Version: 1.2.3
+Version: 1.0.5
 Section: Tweaks
 Depends: mobilesubstrate
 Maintainer: 一个人的冬季
 Author: 一个人的冬季
-Description: 唤起键盘时第三方输入法优先（密码/安全输入框跳过），并为系统键盘键帽加静态圆角。
+Description: 唤起键盘时第三方输入法优先（密码/安全输入框跳过）。
 
 
 

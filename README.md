@@ -59,18 +59,6 @@ workflow 里已经用 `dpkg-deb -Zxz -z9` 重新压缩。
 
 ## 版本
 
-- `1.2.3`：修复 dylib 在 roothide 隐根环境整体加载失败——之前硬链接标准框架
-  `/Library/Frameworks/CydiaSubstrate.framework`，该路径在隐根视图不可见，`MSHookMessageEx`
-  符号解析失败导致 dylib 卸载，连第三方输入法优先的通知监听都没注册。本版去掉该硬链接，挂钩
-  函数运行时 `dlsym(RTLD_DEFAULT, "MSHookMessageEx")` 解析（失败再按候选路径 dlopen 兜底），
-  不缺库路径；解析不到时圆角 hook 跳过，输入法优先照常工作。
-- `1.2.2`：修正圆角落点——键盘层级为 `UIKeyboardLayoutStar → UIKBKeyplaneView(容器) →
-  UIKBKeyView(单键)`，上一版误挂容器 `UIKBKeyplaneView`，圆角未落到按键；本版改挂单键
-  `UIKBKeyView`，对键视图 layer 设连续曲线四角圆角。
-- `1.2.1`：键帽圆角半径调整为 10.0pt。
-- `1.2.0`：在原有输入法优先逻辑上，叠加系统键盘键帽静态圆角（参照 Hang KeyboardEffects）：
-  对键视图 layer 设连续曲线四角圆角；仅静态贴角，不做点击脉冲/波浪特效，不处理整块键盘轮廓
-  与候选词。半径固定 10.0pt（Hang 允许 0~24pt），真机按需在 `KDKeyCornerRadius` 常量调整。
 - `1.1.6`：按用户要求回退到 1.0.5 行为，移除全部按键圆角逻辑；代码与 1.0.5 逐字节一致，
   仅版本号上调以便覆盖 1.1.5。
 - `1.1.5`：按键圆角改为无 swizzle + SpringBoard 跳过，避免再次进安全模式。
