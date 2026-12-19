@@ -178,7 +178,7 @@ static void KDPresetPreferredInputMode(void) {
 // 只裁顶部两角：底部两角贴着屏幕底边，裁了会在屏幕最下方露出后面的内容。
 // 圆角固定 11pt，用 continuous 曲线贴近系统观感。
 static const CGFloat KDKeyboardCornerRadius = 11.0;
-static const int KDMaxBackdropHooks = 16;
+enum { KDMaxBackdropHooks = 16 };   // 数组长度要用编译期常量（-Werror 下 const int 不算）
 
 typedef struct {
     Class cls;
