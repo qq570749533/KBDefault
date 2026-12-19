@@ -6,6 +6,7 @@
 // 日志按 pid+进程名分文件，避免多进程注入互相覆盖。
 
 static NSMutableString *gLog;
+static NSMutableSet *gKeyClasses;
 
 static void PBLog(NSString *fmt, ...) {
     if (!gLog) gLog = [NSMutableString string];
@@ -65,12 +66,17 @@ static void PBWalk(UIView *v, int depth) {
     @try {
         NSString *cn = NSStringFromClass([v class]);
         NSString *pad = [@"" stringByPaddingToLength:depth * 2 withString:@" " startingAtIndex:0];
-        PBLog(@"%@[%@] frame=%@ hidden=%d subs=%lu layers=%lu corner=%.2f mask=%d bg=%@",
+        PBLog(@"%@[%@] frame=%@ hidden=%d subs=%lu layers=%lu corner=%.2f mask=%d maskCorners=%lu curve=%@ bg=%@",
               pad, cn, NSStringFromCGRect(v.frame), v.hidden,
               (unsigned long)v.subviews.count,
               (unsigned long)v.layer.sublayers.count,
               v.layer.cornerRadius, v.layer.masksToBounds,
+              (unsigned long)v.layer.maskedCorners, v.layer.cornerCurve,
               PBColorDesc(v.backgroundColor));
+        if ([cn hasPrefix:@"UIKB"] || [cn hasPrefix:@"UIKeyboard"]) {
+            if (!gKeyClasses) gKeyClasses = [NSMutableSet set];
+            [gKeyClasses addObject:cn];
+        }
         for (UIView *s in v.subviews) PBWalk(s, depth + 1);
     } @catch (__unused NSException *e) {}
 }
@@ -104,6 +110,11 @@ static void PBProbe(int round) {
         NSArray *wins = PBWindows();
         PBLog(@"round %d windows=%lu", round, (unsigned long)wins.count);
         for (UIWindow *w in wins) PBWalk(w, 0);
+        if (gKeyClasses.count) {
+            PBLog(@"round %d KEY CLASSES SEEN: %@", round, [[gKeyClasses allObjects] componentsJoinedByString:@", "]);
+        } else {
+            PBLog(@"round %d KEY CLASSES SEEN: (none)", round);
+        }
         PBFlush();
     } @catch (__unused NSException *e) {
         PBLog(@"round %d EXC: %@", round, e.reason);
