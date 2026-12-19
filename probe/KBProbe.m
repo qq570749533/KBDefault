@@ -87,22 +87,29 @@ static void PBWalk(UIView *v, int depth) {
     } @catch (__unused NSException *e) {}
 }
 
+static void PBAddWindow(NSMutableArray *wins, id w) {
+    @try {
+        if (w && [w isKindOfClass:[UIWindow class]] && ![wins containsObject:w]) [wins addObject:w];
+    } @catch (__unused NSException *e) {}
+}
+
 static NSMutableArray *PBWindows(void) {
     NSMutableArray *wins = [NSMutableArray array];
     @try {
-        for (UIWindow *w in [UIApplication sharedApplication].windows) {
-            if (w && ![wins containsObject:w]) [wins addObject:w];
-        }
+        for (UIWindow *w in [UIApplication sharedApplication].windows) PBAddWindow(wins, w);
     } @catch (__unused NSException *e) {}
     @try {
         id app = [UIApplication sharedApplication];
+        // 私有 _windows 兜底，避免主 windows 集合漏掉键盘窗口
+        id priv = [app valueForKey:@"_windows"];
+        if ([priv isKindOfClass:[NSArray class]]) {
+            for (UIWindow *w in priv) PBAddWindow(wins, w);
+        }
         if ([app respondsToSelector:@selector(connectedScenes)]) {
             NSSet *scenes = [app connectedScenes];
             for (id scene in scenes) {
                 if ([scene respondsToSelector:@selector(windows)]) {
-                    for (UIWindow *w in [scene windows]) {
-                        if (w && ![wins containsObject:w]) [wins addObject:w];
-                    }
+                    for (UIWindow *w in [scene windows]) PBAddWindow(wins, w);
                 }
             }
         }
