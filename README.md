@@ -1,4 +1,4 @@
-# 第三方输入法优先 + 系统键盘圆角（com.local.kbdefault）
+# 第三方输入法优先（com.local.kbdefault）1.0.1 源码
 
 这是线上 **1.0.1** 包 `KBDefault.dylib` 的原始源码，不是逆向重建：
 `KBDefault.m` 就是当初编出那个 dylib 的文件，成品 dylib（167776 字节）的 MD5 为
@@ -20,9 +20,9 @@
 ## 目录
 
 ```
-KBDefault.m                  源码（纯 ObjC + runtime，无 Logos）
-KBDefault.plist              Filter：Bundles = com.apple.UIKit + com.apple.springboard
-control                      1.1.0
+KBDefault.m                  源码（178 行，纯 ObjC + runtime，无 Logos）
+KBDefault.plist              Filter：Bundles = com.apple.UIKit
+control                      1.0.1，描述为原版文字
 Makefile                     Theos 工程，ARCHS = arm64e
 .github/workflows/build.yml  macOS runner 自动出包
 ```
@@ -57,22 +57,10 @@ workflow 里已经用 `dpkg-deb -Zxz -z9` 重新压缩。
 单切片就够；想恢复原来的 fat 双切片，把 Makefile 里那行换成
 `ARCHS = arm64 arm64e`。
 
-## 系统键盘圆角（1.1.0 新增）
-
-系统键盘的背景是一层 backdrop（类名含 `InputBackdrop` / `KeyboardBackdrop`），本版把它的
-**顶部两个圆角裁成 11pt**：
-
-- 只裁顶部：底部两角贴着屏幕底边，裁了会在屏幕最下方露出后面的内容；
-- 每次 `layoutSubviews` 都重新贴一次（框架在换肤、换行数、换键盘类型时会重建 backdrop
-  并清掉圆角），所以挂的是 backdrop 类的 `layoutSubviews`，不是一次性设置；
-- 类可能晚于 dylib 加载，进程序列化时扫一次类表、首次弹出键盘时再补扫一次；
-- 另有一条兜底：`UIKeyboardDidShow` 时在窗口视图树里按 view 再找一遍；
-- 圆角只作用于系统键盘。第三方输入法跑在自己的扩展进程里，本插件注入不到，也不该管。
-
 ## 版本
 
-- `1.1.0`：新增系统键盘 11pt 圆角（顶部两角）。注入范围从只有 `com.apple.UIKit` 扩到
-  同时包含 `com.apple.springboard`，让 Spotlight 等系统界面里的键盘也生效。输入法优先逻辑不变。
+- `1.1.1`：回退到 1.0.5 行为——移除系统键盘圆角与 SpringBoard 注入，代码与 1.0.5 完全一致，
+  仅版本号上调，便于覆盖已装上的 1.1.0。
 - `1.0.5`：运行路径与构建优化。
   1) 安全输入框判定从「收起键盘那一刻」前移到「弹出键盘那一刻」并记录：弹出时输入框必为
      第一响应者，判定准确；收起时只读一个 BOOL，不再递归遍历窗口视图树——键盘收起这条
