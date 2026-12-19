@@ -143,6 +143,13 @@ __attribute__((constructor)) static void KBProbeInit(void) {
     PBLog(@"PROBE LOADED pid=%d bundle=%@ proc=%@", [[NSProcessInfo processInfo] processIdentifier], bid, PBProcessName());
     PBCheckClasses();
 
+    // 非 UIKit 进程（守护进程等）没有 UIApplication 类：只记日志早退，不遍历窗口
+    if (!objc_getClass("UIApplication")) {
+        PBLog(@"skip: no UIApplication class");
+        PBFlush();
+        return;
+    }
+
     // 同步对照：constructor 阶段 UIApplication / windows 是否可用
     @try {
         NSUInteger n = [UIApplication sharedApplication].windows.count;
