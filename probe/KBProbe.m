@@ -16,6 +16,10 @@ static void PBLog(NSString *fmt, ...) {
     [gLog appendString:line]; [gLog appendString:@"\n"];
 }
 
+static NSString *PBProcessName(void) {
+    @try { return [[NSProcessInfo processInfo] processName] ?: @""; } @catch (__unused NSException *e) { return @""; }
+}
+
 static NSString *PBTag(void) {
     NSString *b = @"";
     @try { b = [[NSBundle mainBundle] bundleIdentifier] ?: @""; } @catch (__unused NSException *e) {}
@@ -73,7 +77,9 @@ static void PBWalk(UIView *v, int depth) {
               v.layer.cornerRadius, v.layer.masksToBounds,
               (unsigned long)v.layer.maskedCorners, v.layer.cornerCurve,
               PBColorDesc(v.backgroundColor));
-        if ([cn hasPrefix:@"UIKB"] || [cn hasPrefix:@"UIKeyboard"]) {
+        if ([cn hasPrefix:@"UIKB"] || [cn hasPrefix:@"UIKeyboard"] ||
+            [cn hasPrefix:@"TUI"] || [cn containsString:@"Keyplane"] ||
+            [cn containsString:@"Candidate"]) {
             if (!gKeyClasses) gKeyClasses = [NSMutableSet set];
             [gKeyClasses addObject:cn];
         }
@@ -134,7 +140,7 @@ __attribute__((constructor)) static void KBProbeInit(void) {
     if (!gLog) gLog = [NSMutableString string];
     NSString *bid = @"";
     @try { bid = [[NSBundle mainBundle] bundleIdentifier] ?: @""; } @catch (__unused NSException *e) {}
-    PBLog(@"PROBE LOADED pid=%d bundle=%@", [[NSProcessInfo processInfo] processIdentifier], bid);
+    PBLog(@"PROBE LOADED pid=%d bundle=%@ proc=%@", [[NSProcessInfo processInfo] processIdentifier], bid, PBProcessName());
     PBCheckClasses();
 
     // 同步对照：constructor 阶段 UIApplication / windows 是否可用
