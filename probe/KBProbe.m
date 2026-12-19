@@ -3,7 +3,7 @@
 
 // 只读取证探针：遍历键盘所在窗口的视图树，记录类名 / frame / 圆角 / 背景子视图，
 // 不 hook、不 swizzle、不修改任何视图；每个视图处理都包在 @try 内。
-// 日志写到多路径兜底，真机回传 KBProbe.txt 即可。
+// 日志按 pid+进程名分文件，避免多进程注入互相覆盖。
 
 static NSMutableString *gLog;
 
@@ -15,11 +15,18 @@ static void PBLog(NSString *fmt, ...) {
     [gLog appendString:line]; [gLog appendString:@"\n"];
 }
 
+static NSString *PBTag(void) {
+    NSString *b = @"";
+    @try { b = [[NSBundle mainBundle] bundleIdentifier] ?: @""; } @catch (__unused NSException *e) {}
+    return [NSString stringWithFormat:@"%d_%@", [[NSProcessInfo processInfo] processIdentifier], b];
+}
+
 static NSArray *PBLogPaths(void) {
+    NSString *tag = PBTag();
     return @[
-        @"/var/mobile/Library/KBProbe.txt",
-        @"/var/jb/var/mobile/Library/KBProbe.txt",
-        @"/tmp/KBProbe.txt",
+        [NSString stringWithFormat:@"/var/mobile/Library/KBProbe_%@.txt", tag],
+        [NSString stringWithFormat:@"/var/jb/var/mobile/Library/KBProbe_%@.txt", tag],
+        [NSString stringWithFormat:@"/tmp/KBProbe_%@.txt", tag],
     ];
 }
 
@@ -118,6 +125,12 @@ __attribute__((constructor)) static void KBProbeInit(void) {
     @try { bid = [[NSBundle mainBundle] bundleIdentifier] ?: @""; } @catch (__unused NSException *e) {}
     PBLog(@"PROBE LOADED pid=%d bundle=%@", [[NSProcessInfo processInfo] processIdentifier], bid);
     PBCheckClasses();
+
+    // 同步对照：constructor 阶段 UIApplication / windows 是否可用
+    @try {
+        NSUInteger n = [UIApplication sharedApplication].windows.count;
+        PBLog(@"ctor sync windows=%lu", (unsigned long)n);
+    } @catch (__unused NSException *e) { PBLog(@"ctor sync UIApp EXC"); }
     PBFlush();
 
     if (PBIsSpringBoard()) {
@@ -126,19 +139,27 @@ __attribute__((constructor)) static void KBProbeInit(void) {
         return;
     }
 
+    // 对照：主队列异步 block 在注入环境是否被调度
     dispatch_async(dispatch_get_main_queue(), ^{
-        [[NSNotificationCenter defaultCenter] addObserverForName:UIKeyboardDidShowNotification
-                                                          object:nil
-                                                           queue:[NSOperationQueue mainQueue]
-                                                      usingBlock:^(__unused NSNotification *note) {
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.7 * NSEC_PER_SEC)),
-                           dispatch_get_main_queue(), ^{ PBProbe(99); });
-        }];
-        // 不依赖通知：主动排三轮延迟遍历，覆盖键盘早于注入弹出的情况
-        double delays[] = {0.8, 2.0, 3.5};
-        for (int i = 0; i < 3; i++) {
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delays[i] * NSEC_PER_SEC)),
-                           dispatch_get_main_queue(), ^{ PBProbe(i + 1); });
-        }
+        PBLog(@"MAIN_ASYNC_OK");
+        PBFlush();
     });
+
+    // 同步注册通知；回调在发通知线程（主线程），直接遍历，不再套主队列延迟
+    [[NSNotificationCenter defaultCenter] addObserverForName:UIKeyboardDidShowNotification
+                                                      object:nil
+                                                       queue:nil
+                                                  usingBlock:^(__unused NSNotification *note) {
+        PBLog(@"KEYBOARD SHOW NOTIFIED");
+        PBProbe(99);
+    }];
+
+    // 兜底：全局队列延迟后切主队列遍历，三轮
+    double delays[] = {0.8, 2.0, 3.5};
+    for (int i = 0; i < 3; i++) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delays[i] * NSEC_PER_SEC)),
+                       dispatch_get_global_queue(0, 0), ^{
+            dispatch_async(dispatch_get_main_queue(), ^{ PBProbe(i + 1); });
+        });
+    }
 }
