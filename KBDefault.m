@@ -174,18 +174,19 @@ static void KDPresetPreferredInputMode(void) {
 
 #pragma mark - 键帽静态圆角
 
-// 参照 Hang KeyboardEffects：圆角作用在按键平面视图自身的 layer（cornerRadius /
+// 参照 Hang KeyboardEffects：圆角作用在单个按键视图自身的 layer（cornerRadius /
 // cornerCurve / maskedCorners / masksToBounds），静态贴角，不做点击脉冲/波浪特效。
-// 目标类只解析一次；类在当前系统不存在时跳过，空跑安全。
+// 键盘层级：UIKeyboardLayoutStar → UIKBKeyplaneView(键平面/容器) → UIKBKeyView(单键)，
+// 圆角只挂单键 UIKBKeyView，不对容器裁角。类在当前系统不存在时跳过，空跑安全。
 // 半径为静态常量：Hang 允许范围 0~24pt，取 10.0pt，便于真机微调。
 
 static const CGFloat KDKeyCornerRadius = 10.0;
 
-static void (*origKeyplaneLayoutSubviews)(UIView *, SEL);
-static void (*origKeyplaneDidMoveToWindow)(UIView *, SEL);
+static void (*origKeyLayoutSubviews)(UIView *, SEL);
+static void (*origKeyDidMoveToWindow)(UIView *, SEL);
 
-// 对单个按键平面视图的 layer 贴静态圆角；调用方已先走系统原实现。
-static void KDApplyKeyplaneCorner(UIView *self) {
+// 对单个按键视图的 layer 贴静态圆角；调用方已先走系统原实现。
+static void KDApplyKeyCorner(UIView *self) {
     @try {
         CALayer *layer = self.layer;
         layer.masksToBounds = YES;
@@ -203,32 +204,32 @@ static void KDApplyKeyplaneCorner(UIView *self) {
     }
 }
 
-static void hookKeyplaneLayoutSubviews(UIView *self, SEL _cmd) {
-    origKeyplaneLayoutSubviews(self, _cmd);
-    KDApplyKeyplaneCorner(self);
+static void hookKeyLayoutSubviews(UIView *self, SEL _cmd) {
+    origKeyLayoutSubviews(self, _cmd);
+    KDApplyKeyCorner(self);
 }
 
-static void hookKeyplaneDidMoveToWindow(UIView *self, SEL _cmd) {
-    origKeyplaneDidMoveToWindow(self, _cmd);
-    KDApplyKeyplaneCorner(self);
+static void hookKeyDidMoveToWindow(UIView *self, SEL _cmd) {
+    origKeyDidMoveToWindow(self, _cmd);
+    KDApplyKeyCorner(self);
 }
 
-static void KDInstallKeyplaneHooks(void) {
-    Class keyplaneClass = objc_getClass("UIKBKeyplaneView");
-    if (!keyplaneClass) return;
-    MSHookMessageEx(keyplaneClass, sel_registerName("layoutSubviews"),
-                    (IMP)hookKeyplaneLayoutSubviews,
-                    (IMP *)&origKeyplaneLayoutSubviews);
-    MSHookMessageEx(keyplaneClass, sel_registerName("didMoveToWindow"),
-                    (IMP)hookKeyplaneDidMoveToWindow,
-                    (IMP *)&origKeyplaneDidMoveToWindow);
+static void KDInstallKeyHooks(void) {
+    Class keyClass = objc_getClass("UIKBKeyView");
+    if (!keyClass) return;
+    MSHookMessageEx(keyClass, sel_registerName("layoutSubviews"),
+                    (IMP)hookKeyLayoutSubviews,
+                    (IMP *)&origKeyLayoutSubviews);
+    MSHookMessageEx(keyClass, sel_registerName("didMoveToWindow"),
+                    (IMP)hookKeyDidMoveToWindow,
+                    (IMP *)&origKeyDidMoveToWindow);
 }
 
 #pragma mark - 入口
 
 __attribute__((constructor)) static void KBDefaultInit(void) {
     @autoreleasepool {
-        KDInstallKeyplaneHooks();
+        KDInstallKeyHooks();
 
         // 弹出时记录安全输入状态，收起时据此跳过
         [[NSNotificationCenter defaultCenter] addObserverForName:UIKeyboardWillShowNotification
