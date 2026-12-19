@@ -57,28 +57,26 @@ workflow 里已经用 `dpkg-deb -Zxz -z9` 重新压缩。
 单切片就够；想恢复原来的 fat 双切片，把 Makefile 里那行换成
 `ARCHS = arm64 arm64e`。
 
+## 系统键盘按键圆角（1.1.5）
+
+1.1.3 导致 SpringBoard 安全模式，原因有两处，本版都避开了：
+
+- **不 swizzle 任何方法**。1.1.3 在 `layoutSubviews` 里现场 `method_setImplementation`，等于在布局
+  进行中改方法表；现在整版没有任何方法实现替换。
+- **SpringBoard 进程直接不干活**。`com.apple.UIKit` 过滤会连带注入 SpringBoard（它也加载 UIKit），
+  构造函数第一行判断进程名是否为 `SpringBoard`，是就直接返回，不装观察者、不做任何遍历。
+
+圆角实现改成"按类名找键视图"的一次性遍历：类名链里含 `Key` 且尺寸在 18~320 × 18~100 的视图
+（排除 Label / ImageView / 带 `Board` 的整键盘类），对它自身图层与和它等大、带可见填充的子层
+裁 11pt 圆角。只裁"与键等大"的层，不碰键内部的小装饰（字母、图标）。
+
+触发时机：`willShow` / `didShow` / `willChangeFrame` 各遍历一次，`didShow` 后 0.35 秒再补一次；
+每次遍历上限 600 个视图，避免极端情况下扫太久。窗口来源同时取 `application.windows` 和
+各 scene 的 windows（键盘在 `UITextEffectsWindow`，按指针去重）。
+
 ## 版本
 
-- `1.1.4`：紧急回退。1.1.3 的按键圆角让 SpringBoard 进安全模式（`com.apple.UIKit` 过滤同时注入
-  SpringBoard，键盘相关 hook 在系统进程里崩了）。本版代码回到 1.0.5，仅版本号上调。
-- `1.1.3`：圆角作用对象改为**每个按键**——定位键盘容器 → 键面 → 键帽，逐个裁 11pt；替换掉
-  之前裁整块容器的做法。
-- `1.1.2`：尝试按键盘矩形 + 稳定类名定位整块容器（对象选错，已由 1.1.3 取代）。
-- `1.1.1`：回退到 1.0.5 行为——移除系统键盘圆角与 SpringBoard 注入，代码与 1.0.5 完全一致，
-  仅版本号上调，便于覆盖已装上的 1.1.0。
-- `1.0.5`：运行路径与构建优化。
-  1) 安全输入框判定从「收起键盘那一刻」前移到「弹出键盘那一刻」并记录：弹出时输入框必为
-     第一响应者，判定准确；收起时只读一个 BOOL，不再递归遍历窗口视图树——键盘收起这条
-     关键动画路径上少一次整窗扫描。顺带修掉原逻辑在 resign 之后读到空值、密码框被误预置
-     的问题。
-  2) 编译 `-Os`，链接 `-Wl,-x`，CI 里再显式 `strip -x`，剥掉本地符号表。
-     注意 dylib 体积受段对齐限制（`__TEXT` 32KB + `__DATA_CONST`/`__DATA` 各 16KB +
-     `__LINKEDIT` 补零），即使全部去符号也压在 87KB 上下，Sileo 的「安装占用」变化不明显；
-     能省的是运行期开销，不是页面数字。
-- `1.0.3`：签名与打包规范化——dylib 改用 Apple `codesign -f -s -` 的 ad-hoc
-  SHA256 签名（identifier 为 `KBDefault.dylib`，不再是 ldid 的
-  `KBDefault.dylib.<hash>.unsigned` + SHA1），deb 用
-  `dpkg-deb --root-owner-group` 打包，包内文件 owner 记 root:root。
-  代码与 1.0.1 完全一致。
-- `1.0.1`：代码与 dylib 和 1.0.0 完全一致，仅 control 的 Version 提到 1.0.1、
-  Description 恢复原版文字（同版本号 Sileo 可能不覆盖安装，所以升号发布）。
+- `1.1.5`：按键圆角改为无 swizzle + SpringBoard 跳过，避免再次进安全模式。
+- `1.1.4`：紧急回退（1.1.3 崩溃时的保命包），代码回到 1.0.5。
+- `1.1.3`：按容器 → 键面 → 键帽逐层定位并裁角，因为 swizzle 时机与 SpringBoard 注入导致崩溃。
+- `1.1.2`：尝试按键盘矩形 + 稳定类名定位整块容器（对象选错）。
