@@ -57,25 +57,10 @@ workflow 里已经用 `dpkg-deb -Zxz -z9` 重新压缩。
 单切片就够；想恢复原来的 fat 双切片，把 Makefile 里那行换成
 `ARCHS = arm64 arm64e`。
 
-## 系统键盘按键圆角（1.1.5）
-
-1.1.3 导致 SpringBoard 安全模式，原因有两处，本版都避开了：
-
-- **不 swizzle 任何方法**。1.1.3 在 `layoutSubviews` 里现场 `method_setImplementation`，等于在布局
-  进行中改方法表；现在整版没有任何方法实现替换。
-- **SpringBoard 进程直接不干活**。`com.apple.UIKit` 过滤会连带注入 SpringBoard（它也加载 UIKit），
-  构造函数第一行判断进程名是否为 `SpringBoard`，是就直接返回，不装观察者、不做任何遍历。
-
-圆角实现改成"按类名找键视图"的一次性遍历：类名链里含 `Key` 且尺寸在 18~320 × 18~100 的视图
-（排除 Label / ImageView / 带 `Board` 的整键盘类），对它自身图层与和它等大、带可见填充的子层
-裁 11pt 圆角。只裁"与键等大"的层，不碰键内部的小装饰（字母、图标）。
-
-触发时机：`willShow` / `didShow` / `willChangeFrame` 各遍历一次，`didShow` 后 0.35 秒再补一次；
-每次遍历上限 600 个视图，避免极端情况下扫太久。窗口来源同时取 `application.windows` 和
-各 scene 的 windows（键盘在 `UITextEffectsWindow`，按指针去重）。
-
 ## 版本
 
+- `1.1.6`：按用户要求回退到 1.0.5 行为，移除全部按键圆角逻辑；代码与 1.0.5 逐字节一致，
+  仅版本号上调以便覆盖 1.1.5。
 - `1.1.5`：按键圆角改为无 swizzle + SpringBoard 跳过，避免再次进安全模式。
 - `1.1.4`：紧急回退（1.1.3 崩溃时的保命包），代码回到 1.0.5。
 - `1.1.3`：按容器 → 键面 → 键帽逐层定位并裁角，因为 swizzle 时机与 SpringBoard 注入导致崩溃。
