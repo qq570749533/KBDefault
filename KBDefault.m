@@ -177,9 +177,9 @@ static void KDPresetPreferredInputMode(void) {
 // 参照 Hang KeyboardEffects：圆角作用在按键平面视图自身的 layer（cornerRadius /
 // cornerCurve / maskedCorners / masksToBounds），静态贴角，不做点击脉冲/波浪特效。
 // 目标类只解析一次；类在当前系统不存在时跳过，空跑安全。
-// 半径为静态常量：Hang 允许范围 0~24pt，原生键帽约 4~10pt，首包取 6.0pt，便于真机微调。
+// 半径为静态常量：Hang 允许范围 0~24pt，取 10.0pt，便于真机微调。
 
-static const CGFloat KDKeyCornerRadius = 6.0;
+static const CGFloat KDKeyCornerRadius = 10.0;
 
 static void (*origKeyplaneLayoutSubviews)(UIView *, SEL);
 static void (*origKeyplaneDidMoveToWindow)(UIView *, SEL);

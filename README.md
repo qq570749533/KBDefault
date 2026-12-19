@@ -59,10 +59,11 @@ workflow 里已经用 `dpkg-deb -Zxz -z9` 重新压缩。
 
 ## 版本
 
+- `1.2.1`：键帽圆角半径调整为 10.0pt。
 - `1.2.0`：在原有输入法优先逻辑上，叠加系统键盘键帽静态圆角（参照 Hang KeyboardEffects）：
   hook `UIKBKeyplaneView` 的 `layoutSubviews` / `didMoveToWindow`，对键视图 layer 设
   连续曲线四角圆角；仅静态贴角，不做点击脉冲/波浪特效，不处理整块键盘轮廓与候选词。
-  半径固定 6.0pt（Hang 允许 0~24pt），真机按需在 `KDKeyCornerRadius` 常量调整。
+  半径固定 10.0pt（Hang 允许 0~24pt），真机按需在 `KDKeyCornerRadius` 常量调整。
 - `1.1.6`：按用户要求回退到 1.0.5 行为，移除全部按键圆角逻辑；代码与 1.0.5 逐字节一致，
   仅版本号上调以便覆盖 1.1.5。
 - `1.1.5`：按键圆角改为无 swizzle + SpringBoard 跳过，避免再次进安全模式。
