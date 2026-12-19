@@ -77,9 +77,10 @@ static void PBWalk(UIView *v, int depth) {
               v.layer.cornerRadius, v.layer.masksToBounds,
               (unsigned long)v.layer.maskedCorners, v.layer.cornerCurve,
               PBColorDesc(v.backgroundColor));
-        if ([cn hasPrefix:@"UIKB"] || [cn hasPrefix:@"UIKeyboard"] ||
-            [cn hasPrefix:@"TUI"] || [cn containsString:@"Keyplane"] ||
-            [cn containsString:@"Candidate"]) {
+        if ([cn hasPrefix:@"UIKB"] || [cn hasPrefix:@"_UIKB"] ||
+            [cn hasPrefix:@"UIKeyboard"] || [cn hasPrefix:@"TUI"] ||
+            [cn containsString:@"Keyplane"] || [cn containsString:@"CompatInput"] ||
+            [cn containsString:@"KeyView"] || [cn containsString:@"Candidate"]) {
             if (!gKeyClasses) gKeyClasses = [NSMutableSet set];
             [gKeyClasses addObject:cn];
         }

@@ -1,7 +1,7 @@
 Package: com.local.kbprobe
 Name: KBProbe
 Architecture: iphoneos-arm64e
-Version: 1.6
+Version: 1.7
 Section: Tweaks
 Maintainer: 一个人的冬季
 Author: 一个人的冬季
