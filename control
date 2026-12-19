@@ -1,7 +1,7 @@
 Package: com.local.kbdefault
 Name: 第三方输入法优先
 Architecture: iphoneos-arm64e
-Version: 1.2.2
+Version: 1.2.3
 Section: Tweaks
 Depends: mobilesubstrate
 Maintainer: 一个人的冬季

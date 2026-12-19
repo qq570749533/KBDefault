@@ -59,6 +59,11 @@ workflow 里已经用 `dpkg-deb -Zxz -z9` 重新压缩。
 
 ## 版本
 
+- `1.2.3`：修复 dylib 在 roothide 隐根环境整体加载失败——之前硬链接标准框架
+  `/Library/Frameworks/CydiaSubstrate.framework`，该路径在隐根视图不可见，`MSHookMessageEx`
+  符号解析失败导致 dylib 卸载，连第三方输入法优先的通知监听都没注册。本版去掉该硬链接，挂钩
+  函数运行时 `dlsym(RTLD_DEFAULT, "MSHookMessageEx")` 解析（失败再按候选路径 dlopen 兜底），
+  不缺库路径；解析不到时圆角 hook 跳过，输入法优先照常工作。
 - `1.2.2`：修正圆角落点——键盘层级为 `UIKeyboardLayoutStar → UIKBKeyplaneView(容器) →
   UIKBKeyView(单键)`，上一版误挂容器 `UIKBKeyplaneView`，圆角未落到按键；本版改挂单键
   `UIKBKeyView`，对键视图 layer 设连续曲线四角圆角。

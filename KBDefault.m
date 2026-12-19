@@ -1,9 +1,32 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
+#import <dlfcn.h>
 
-// 运行时由 mobilesubstrate 提供，前向声明即可，不依赖本地 substrate 头
-extern void MSHookMessageEx(Class _class, SEL _selector, IMP _replacement, IMP *_result);
+// Substrate / libhooker 的挂钩函数运行时从已加载进程解析，不硬链接标准框架：
+// roothide 环境标准 /Library/Frameworks/CydiaSubstrate 路径不可见，硬链接会导致
+// dylib 缺库路径而整体加载失败（连输入法优先的通知监听也不会注册）。
+typedef void (*KDMSHookMessageExFn)(Class _class, SEL _selector, IMP _replacement, IMP *_result);
+
+static KDMSHookMessageExFn KDMSHook(void) {
+    static KDMSHookMessageExFn fn;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        fn = (KDMSHookMessageExFn)dlsym(RTLD_DEFAULT, "MSHookMessageEx");
+        if (fn) return;
+        // 全局命名空间未导出时，按候选路径载入 substrate/libhooker 兼容库再取符号
+        const char *paths[] = {
+            "@loader_path/.jbroot/usr/lib/libsubstrate.dylib",
+            "/usr/lib/libsubstrate.dylib",
+            "/Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate",
+        };
+        for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]) && !fn; i++) {
+            void *handle = dlopen(paths[i], RTLD_NOW | RTLD_GLOBAL);
+            if (handle) fn = (KDMSHookMessageExFn)dlsym(handle, "MSHookMessageEx");
+        }
+    });
+    return fn;
+}
 
 // 第三方输入法优先 1.0.5
 //
@@ -215,14 +238,16 @@ static void hookKeyDidMoveToWindow(UIView *self, SEL _cmd) {
 }
 
 static void KDInstallKeyHooks(void) {
+    KDMSHookMessageExFn hook = KDMSHook();
+    if (!hook) return;
     Class keyClass = objc_getClass("UIKBKeyView");
     if (!keyClass) return;
-    MSHookMessageEx(keyClass, sel_registerName("layoutSubviews"),
-                    (IMP)hookKeyLayoutSubviews,
-                    (IMP *)&origKeyLayoutSubviews);
-    MSHookMessageEx(keyClass, sel_registerName("didMoveToWindow"),
-                    (IMP)hookKeyDidMoveToWindow,
-                    (IMP *)&origKeyDidMoveToWindow);
+    hook(keyClass, sel_registerName("layoutSubviews"),
+         (IMP)hookKeyLayoutSubviews,
+         (IMP *)&origKeyLayoutSubviews);
+    hook(keyClass, sel_registerName("didMoveToWindow"),
+         (IMP)hookKeyDidMoveToWindow,
+         (IMP *)&origKeyDidMoveToWindow);
 }
 
 #pragma mark - 入口
