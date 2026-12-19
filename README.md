@@ -57,8 +57,23 @@ workflow 里已经用 `dpkg-deb -Zxz -z9` 重新压缩。
 单切片就够；想恢复原来的 fat 双切片，把 Makefile 里那行换成
 `ARCHS = arm64 arm64e`。
 
+## 系统键盘圆角（1.1.2 重做）
+
+1.1.0 那版按类名里的 `InputBackdrop` / `KeyboardBackdrop` 找背景层，在 iOS 16.5 上没生效。
+现在改成不依赖类名的两条判定，命中任一即认为是键盘那一块：
+
+- 类名链里含 `InputSetHost` / `Backdrop` / `KeyboardPlatter`（宿主的类名多年稳定）；
+- 该视图在窗口坐标里的矩形与键盘最终矩形（`UIKeyboardFrameEndUserInfoKey`）等大。
+
+命中后对整块容器设 `cornerRadius = 11` + `maskedCorners = 左上|右上` + `masksToBounds`，
+背景、模糊层、按键一起被裁，所以一定看得见；只裁顶部是因为底部两角贴着屏幕底边，
+裁了会在屏幕最下方露出后面的内容。键盘每次重新布局会清掉圆角，因此对命中的容器类挂一次
+`layoutSubviews` 回调补回；另外在 willShow / didShow / didChangeFrame 三个时机各贴一次，
+didShow 后再延迟 0.35s 补一次（动画收尾可能刚完成布局）。
+
 ## 版本
 
+- `1.1.2`：重做系统键盘 11pt 圆角，改为按键盘矩形 + 稳定类名定位整块容器，不再依赖背景层类名。
 - `1.1.1`：回退到 1.0.5 行为——移除系统键盘圆角与 SpringBoard 注入，代码与 1.0.5 完全一致，
   仅版本号上调，便于覆盖已装上的 1.1.0。
 - `1.0.5`：运行路径与构建优化。
