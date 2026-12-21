@@ -1,8 +1,0 @@
-Package: com.local.kbprobe
-Name: KBProbe
-Architecture: iphoneos-arm64e
-Version: 1.7
-Section: Tweaks
-Maintainer: 一个人的冬季
-Author: 一个人的冬季
-Description: 键盘视图树只读取证探针（临时，用完可卸载）
