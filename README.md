@@ -1,8 +1,7 @@
-# 第三方输入法优先（com.local.kbdefault）1.0.1 源码
+# 第三方输入法优先（com.local.kbdefault）1.0.5 源码
 
-这是线上 **1.0.1** 包 `KBDefault.dylib` 的原始源码，不是逆向重建：
-`KBDefault.m` 就是当初编出那个 dylib 的文件，成品 dylib（167776 字节）的 MD5 为
-`bfce88bcb220ccbb18d1f6fbc40e6a41`，与本工程对应。
+`KBDefault.m` 为纯输入法优先逻辑的源码，纯 ObjC + runtime，无 Logos。当前版本
+**1.0.5**：只在键盘收起后预置第三方输入法，不含任何按键圆角 / 容器裁角逻辑。
 
 ## 工作原理
 
@@ -20,9 +19,9 @@
 ## 目录
 
 ```
-KBDefault.m                  源码（178 行，纯 ObjC + runtime，无 Logos）
+KBDefault.m                  源码（192 行，纯 ObjC + runtime，无 Logos）
 KBDefault.plist              Filter：Bundles = com.apple.UIKit
-control                      1.0.1，描述为原版文字
+control                      1.0.5，描述为原版文字
 Makefile                     Theos 工程，ARCHS = arm64e
 .github/workflows/build.yml  macOS runner 自动出包
 ```
@@ -59,9 +58,6 @@ workflow 里已经用 `dpkg-deb -Zxz -z9` 重新压缩。
 
 ## 版本
 
-- `1.1.6`：按用户要求回退到 1.0.5 行为，移除全部按键圆角逻辑；代码与 1.0.5 逐字节一致，
-  仅版本号上调以便覆盖 1.1.5。
-- `1.1.5`：按键圆角改为无 swizzle + SpringBoard 跳过，避免再次进安全模式。
-- `1.1.4`：紧急回退（1.1.3 崩溃时的保命包），代码回到 1.0.5。
-- `1.1.3`：按容器 → 键面 → 键帽逐层定位并裁角，因为 swizzle 时机与 SpringBoard 注入导致崩溃。
-- `1.1.2`：尝试按键盘矩形 + 稳定类名定位整块容器（对象选错）。
+当前 `1.0.5`：纯输入法优先，源码内不含任何按键圆角 / 容器裁角逻辑（无 swizzle、不针对 SpringBoard）。
+
+历史上 `1.1.2`–`1.1.6` 一条按键圆角方案已废弃：逐层定位裁角因 swizzle 时机与 SpringBoard 注入导致崩溃，无 swizzle 改造仍不稳，故整体回退到 `1.0.5` 行为，后续不再恢复圆角逻辑。
