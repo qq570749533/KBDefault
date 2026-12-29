@@ -2,57 +2,97 @@ name: Build KBDefault
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  THEOS: ${{ github.workspace }}/theos
 
 jobs:
   build:
-    runs-on: macos-latest
+    name: Build (intel, 免 brew)
+    runs-on: macos-15-intel
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-
-      - name: 安装工具链
+      - name: Setup Environment
         run: |
-          brew install ldid dpkg xz
-          echo "THEOS=$HOME/theos" >> $GITHUB_ENV
-          echo "$HOME/theos/bin" >> $GITHUB_PATH
-
-      - name: 准备 Theos
+          echo "$THEOS/bin" >> "$GITHUB_PATH"
+          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
+          echo "THEOS_IGNORE_PARALLEL_BUILDING_NOTICE=yes" >> "$HOME/.theosrc"
+      - name: Checkout Theos
+        uses: actions/checkout@v4
+        with:
+          repository: theos/theos
+          path: theos
+          submodules: recursive
+      - name: Install iOS SDK (iPhoneOS 16.5)
         run: |
-          git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
-          # 只取 16.5 这一个 SDK，避免整仓几百 MB
-          git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git /tmp/theos-sdks
-          git -C /tmp/theos-sdks sparse-checkout set iPhoneOS16.5.sdk
-          mkdir -p "$HOME/theos/sdks"
-          cp -R /tmp/theos-sdks/iPhoneOS16.5.sdk "$HOME/theos/sdks/"
-          ls "$HOME/theos/sdks"
-
-      - name: 编译打包
+          set -euo pipefail
+          mkdir -p "$THEOS/sdks"
+          if [ ! -d "$THEOS/sdks/iPhoneOS16.5.sdk" ]; then
+            SDK_STAGE="$(mktemp -d)"
+            trap 'rm -rf "$SDK_STAGE"' EXIT
+            git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git "$SDK_STAGE/sdks"
+            git -C "$SDK_STAGE/sdks" sparse-checkout set iPhoneOS16.5.sdk
+            cp -R "$SDK_STAGE/sdks/iPhoneOS16.5.sdk" "$THEOS/sdks/"
+          fi
+          ls -1 "$THEOS/sdks"
+      - name: 编译（codesign 代 ldid）
         run: |
-          make clean || true
-          make package FINALPACKAGE=1
-
-      - name: 规范签名（SHA256 ad-hoc）
+          set -euo pipefail
+          make clean FINALPACKAGE=1 TARGET_CODESIGN=codesign "TARGET_CODESIGN_FLAGS=-f -s -" || true
+          make -j"$(sysctl -n hw.ncpu)" FINALPACKAGE=1 TARGET_CODESIGN=codesign "TARGET_CODESIGN_FLAGS=-f -s -"
+      - name: 组装 staging 并重签
         run: |
-          DYLIB=.theos/_/Library/MobileSubstrate/DynamicLibraries/KBDefault.dylib
-          # ld64 不认 Makefile 里的 -Wl,-x（FINALPACKAGE 路径会重新链接），这里显式剥一次本地符号，
-          # __LINKEDIT 里的符号表从 21KB 降到几 KB，签名前完成
-          strip -x "$DYLIB" || true
-          # Theos 的 ldid -S 出的是 SHA1，identifier 还会带 .unsigned 后缀
-          # 换成 Apple codesign 的 ad-hoc SHA256，identifier 回归 KBDefault.dylib
-          codesign -f -s - --digest-algorithm sha256 -i KBDefault.dylib "$DYLIB"
-          codesign -dv --verbose=2 "$DYLIB" 2>&1 | head -12
-
-      - name: 用 xz -9 重新压缩
+          set -euo pipefail
+          DYLIB=$(find .theos/obj -name 'KBDefault.dylib' 2>/dev/null | head -1)
+          [ -n "$DYLIB" ]
+          echo "DYLIB=$DYLIB"
+          lipo -info "$DYLIB"
+          mkdir -p build_pkg/Library/MobileSubstrate/DynamicLibraries
+          cp "$DYLIB" build_pkg/Library/MobileSubstrate/DynamicLibraries/
+          cp KBDefault.plist build_pkg/Library/MobileSubstrate/DynamicLibraries/
+          codesign -f -s - --digest-algorithm sha256 -i KBDefault.dylib build_pkg/Library/MobileSubstrate/DynamicLibraries/KBDefault.dylib
+          codesign -dv --verbose=2 build_pkg/Library/MobileSubstrate/DynamicLibraries/KBDefault.dylib 2>&1 | head -12
+      - name: 组装 deb（免 brew/dpkg，pack-deb.sh）
+        run: STAGE_DIR=build_pkg sh scripts/pack-deb.sh
+      - name: 解包复验
         run: |
+          set -euo pipefail
           DEB=$(ls packages/*.deb | head -1)
-          # --root-owner-group：包内文件记成 root:root，而不是 runner:staff
-          dpkg-deb --root-owner-group -Zxz -z9 -b .theos/_ "${DEB%.deb}-xz.deb"
-          rm -f "$DEB"
-          dpkg-deb -c "${DEB%.deb}-xz.deb"
+          echo "DEB=$DEB"
           ls -la packages/
-
-      - name: 取出产物
+          python3 - "$DEB" <<'PY'
+          import sys, tarfile, io
+          data=open(sys.argv[1],'rb').read()
+          assert data[:8]==b'!<arch>\n', 'bad ar magic'
+          off=8; members={}
+          while off+60<=len(data):
+              hdr=data[off:off+60]; name=hdr[:16].decode().strip(); size=int(hdr[48:58])
+              members[name]=data[off+60:off+60+size]; off+=60+size+(size%2)
+          print('members',list(members))
+          assert members['debian-binary'].strip()==b'2.0'
+          ctl=tarfile.open(fileobj=io.BytesIO(members['control.tar.xz'])).extractfile('./control').read().decode()
+          print(ctl)
+          assert 'Version: 1.0.6' in ctl and 'iphoneos-arm64e' in ctl
+          names=tarfile.open(fileobj=io.BytesIO(members['data.tar.xz'])).getnames()
+          print(names)
+          assert any(n.endswith('KBDefault.dylib') for n in names)
+          assert any(n.endswith('.plist') for n in names)
+          assert not any('var/jb' in n for n in names)
+          print('deb OK')
+          PY
+      - name: 上传产物
         uses: actions/upload-artifact@v4
         with:
           name: KBDefault-deb
           path: packages/*.deb
+          if-no-files-found: error

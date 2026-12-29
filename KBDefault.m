@@ -2,7 +2,7 @@
 #import <objc/runtime.h>
 #import <objc/message.h>
 
-// 第三方输入法优先 1.0.5
+// 第三方输入法优先 1.0.6
 //
 // 设计原则：只在“键盘收起之后”动一次性偏好，键盘显示期间完全不干预。
 //   1) UIKeyboardWillHide → 把“下一次使用的输入法”预置为第三方输入法
@@ -15,17 +15,17 @@
 
 #pragma mark - 运行时缓存
 
+// 只缓存成功解析的类：dispatch_once 会把首次未加载时的 nil 永久缓存（stale），
+// 之后类加载了也再也取不到。失败时每次重试，成功后走缓存。
 static Class KDInputModeClass(void) {
     static Class cls;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ cls = objc_getClass("UITextInputMode"); });
+    if (!cls) cls = objc_getClass("UITextInputMode");
     return cls;
 }
 
 static Class KDInputModeControllerClass(void) {
     static Class cls;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ cls = objc_getClass("UIKeyboardInputModeController"); });
+    if (!cls) cls = objc_getClass("UIKeyboardInputModeController");
     return cls;
 }
 
@@ -135,8 +135,11 @@ static BOOL KDSecureKeyboardShowing = NO;
 
 static void KDPresetPreferredInputMode(void) {
     @autoreleasepool {
+        // 先取走并清掉判定，避免任何早退路径把 stale 标志带到下一次收起
+        BOOL secure = KDSecureKeyboardShowing;
+        KDSecureKeyboardShowing = NO;
         // 密码 / 安全输入框：保持系统键盘（用弹出时记录的判定结果）
-        if (KDSecureKeyboardShowing) { KDSecureKeyboardShowing = NO; return; }
+        if (secure) return;
 
         id controller = KDSharedInputModeController();
         if (!controller) return;
@@ -181,6 +184,14 @@ __attribute__((constructor)) static void KBDefaultInit(void) {
             @autoreleasepool {
                 KDSecureKeyboardShowing = KDIsSecureInputActive();
             }
+        }];
+
+        // willHide 漏发时 didHide 兜底清标志，防止安全判定 stale 到下一次键盘
+        [[NSNotificationCenter defaultCenter] addObserverForName:UIKeyboardDidHideNotification
+                                                          object:nil
+                                                           queue:[NSOperationQueue mainQueue]
+                                                      usingBlock:^(__unused NSNotification *note) {
+            KDSecureKeyboardShowing = NO;
         }];
 
         [[NSNotificationCenter defaultCenter] addObserverForName:UIKeyboardWillHideNotification
