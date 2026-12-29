@@ -31,7 +31,7 @@ fi
 # control：统一写死架构与 Installed-Size
 mkdir -p "$WORK/root/DEBIAN"
 cp "$CONTROL_FILE" "$WORK/root/DEBIAN/control"
-sed -e '/^Architecture:/d' -e '/^Installed-Size:/d' "$WORK/root/DEBIAN/control" > "$WORK/root/DEBIAN/control.new"
+sed -e '/^Architecture:/d' -e '/^Installed-Size:/d' -e '/^[[:space:]]*$/d' "$WORK/root/DEBIAN/control" > "$WORK/root/DEBIAN/control.new"
 mv "$WORK/root/DEBIAN/control.new" "$WORK/root/DEBIAN/control"
 printf 'Architecture: %s\n' "$ARCH" >> "$WORK/root/DEBIAN/control"
 printf 'Installed-Size: %s\n' "$(du -sk "$WORK/root" | cut -f1)" >> "$WORK/root/DEBIAN/control"
