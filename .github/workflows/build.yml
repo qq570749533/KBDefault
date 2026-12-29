@@ -82,7 +82,8 @@ jobs:
           assert members['debian-binary'].strip()==b'2.0'
           ctl=tarfile.open(fileobj=io.BytesIO(members['control.tar.xz'])).extractfile('./control').read().decode()
           print(ctl)
-          assert 'Version: 1.0.6' in ctl and 'iphoneos-arm64e' in ctl
+          assert 'Version: 1.0.7' in ctl and 'iphoneos-arm64e' in ctl
+          assert '\n\n' not in ctl.strip(), 'blank line in control'
           names=tarfile.open(fileobj=io.BytesIO(members['data.tar.xz'])).getnames()
           print(names)
           assert any(n.endswith('KBDefault.dylib') for n in names)
