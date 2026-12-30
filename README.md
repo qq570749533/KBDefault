@@ -1,4 +1,16 @@
-# 第三方输入法优先（com.local.kbdefault）1.0.5 源码
+# 第三方输入法优先
+
+第三方输入法优先：键盘收起后预置第三方输入法，下次唤起直接使用（thin arm64e / RootHide）
+
+## 基本信息
+
+- 包名：`com.local.kbdefault`
+- 当前版本：`1.0.7`
+- 架构：`iphoneos-arm64e`
+- 依赖：`mobilesubstrate`
+- 构建：GitHub Actions，Intel 免 brew（macos-15-intel）
+
+## 详细说明
 
 `KBDefault.m` 为纯输入法优先逻辑的源码，纯 ObjC + runtime，无 Logos。当前版本
 **1.0.5**：只在键盘收起后预置第三方输入法，不含任何按键圆角 / 容器裁角逻辑。
